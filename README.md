@@ -227,64 +227,66 @@ foreach (var (length, positions, velocities) in query.WriteHandles<Position, Vel
 
 <!-- BENCHMARKS:START -->
 Numbers from the in-repo [BenchmarkDotNet suite](https://github.com/Juiix/EntitiesDb/blob/main/src/EntitiesDb.Benchmark/README.md), which compares EntitiesDb against plain
-`List<struct>` / `List<class>` loops doing the same work. Snapshot: **2026-08-17, EntitiesDb 3.6.1**,
-Intel Core i7-8700K (6C/12T), Windows 11, .NET 8.0.27 x64, library-default options (16 KB chunks),
-parallel rows on 12 threads. Full reports with mean/error/std-dev columns:
-[`src/EntitiesDb.Benchmark/results/2026-08-17-v3.6.1`](https://github.com/Juiix/EntitiesDb/blob/main/src/EntitiesDb.Benchmark/results/2026-08-17-v3.6.1/README.md).
+`List<struct>` / `List<class>` loops doing the same work. Snapshot: **2026-12-07, EntitiesDb 3.10.2**,
+Apple M5 Pro (6 performance + 12 efficiency cores), macOS 27.2, .NET 10.0.15 Arm64, library-default options (16 KB chunks),
+parallel rows on 9 threads unless noted. Full reports with mean/error/std-dev columns, including
+`StructuralChanges` and `RandomEntityAccess`:
+[`src/EntitiesDb.Benchmark/results/2026-12-07-v3.10.2`](https://github.com/Juiix/EntitiesDb/blob/main/src/EntitiesDb.Benchmark/results/2026-12-07-v3.10.2/README.md).
 
 **`c1.Value += c2.Value` over every entity** — `SystemWithTwoComponents` (single archetype), **median** time per pass:
 
 | Method | 100 000 entities | 1 000 000 entities |
 |--------|-----------------:|-------------------:|
-| `Structs` — `List<struct>` baseline (AoS) | 59.8 μs | 1,234.0 μs |
-| `Classes` — `List<class>` baseline | 143.4 μs | 4,189.0 μs |
-| `EntitiesDb_ForEach` — source-generated lambda | 84.9 μs | 968.8 μs |
-| `EntitiesDb_ForEachChunk` — chunk handles | 72.1 μs | 738.7 μs |
-| `EntitiesDb_ForEachChunk_Simd` — chunk handles + `Vector256<int>` | 18.4 μs | 421.1 μs |
-| `EntitiesDb_Enumeration_Simd` — manual `WriteHandles` + SIMD | 17.7 μs | 408.7 μs |
+| `Structs` — `List<struct>` baseline (AoS) | 26.6 μs | 263.7 μs |
+| `Classes` — `List<class>` baseline | 41.7 μs | 444.5 μs |
+| `EntitiesDb_ForEach` — source-generated lambda | 58.4 μs | 583.5 μs |
+| `EntitiesDb_ForEachChunk` — chunk handles | 30.5 μs | 340.2 μs |
+| `EntitiesDb_ForEachChunk_Simd` — chunk handles + `Vector256<int>` | 9.1 μs | 122.6 μs |
+| `EntitiesDb_Enumeration_Simd` — manual `WriteHandles` + SIMD | 9.2 μs | 129.7 μs |
 
 **Same work, entities spread over 4 archetypes** — `SystemWithTwoComponentsVariedComposition` (median):
 
 | Method | 100 000 entities | 1 000 000 entities |
 |--------|-----------------:|-------------------:|
-| `Structs` baseline (4 lists) | 66.2 μs | 1,510.0 μs |
-| `Classes` baseline (4 lists) | 217.1 μs | 8,896.6 μs |
-| `EntitiesDb_ForEach` | 76.6 μs | 1,224.5 μs |
-| `EntitiesDb_ForEachChunk` | 56.0 μs | 803.3 μs |
-| `EntitiesDb_Enumeration_Simd` | 18.1 μs | 604.6 μs |
+| `Structs` baseline (4 lists) | 26.7 μs | 267.3 μs |
+| `Classes` baseline (4 lists) | 93.6 μs | 1,316.2 μs |
+| `EntitiesDb_ForEach` | 58.5 μs | 589.4 μs |
+| `EntitiesDb_ForEachChunk` | 30.9 μs | 336.5 μs |
+| `EntitiesDb_Enumeration_Simd` | 10.1 μs | 134.2 μs |
 
-**Parallel** — `ParallelScaling`, same `c1 += c2` work, `parallelThreads = 6` (physical cores), median per pass:
+**Parallel** — `ParallelScaling`, same `c1 += c2` work, median per pass:
 
-| Method | 100 000 entities | 1 000 000 entities |
-|--------|-----------------:|-------------------:|
-| `ForEachChunk` — single thread, for reference | 55.2 μs | 740.6 μs |
-| `ForEachParallel` | 22.5 μs | 213.2 μs |
-| `ForEachChunkParallel` | 15.9 μs | 176.0 μs |
-| `ForEachChunkParallel_Simd` | 7.4 μs | 74.6 μs |
-| `Dispatch_OneEntity` — fork/join floor (query matching 1 entity) | 0.95 μs | 0.94 μs |
+| Method | 100 000 entities, 9 threads | 1 000 000 entities, 9 threads | 1 000 000 entities, 18 threads |
+|--------|-----------------:|-------------------:|-------------------:|
+| `ForEachChunk` — single thread, for reference | 30.9 μs | 345.0 μs | 343.6 μs |
+| `ForEachParallel` | 22.7 μs | 186.7 μs | 107.3 μs |
+| `ForEachChunkParallel` | 9.1 μs | 65.4 μs | 40.4 μs |
+| `ForEachChunkParallel_Simd` | 7.3 μs | 33.2 μs | 30.9 μs |
+| `Dispatch_OneEntity` — fork/join floor (query matching 1 entity) | 0.04 μs | 0.04 μs | 0.04 μs |
 
 Parallel calls allocate nothing in steady state. Threads claim chunks from a shared cursor (guided
-self-scheduling), so a preempted thread only delays its current batch. **Thread count matters:** with
-11–12 threads on this 6-core/12-thread CPU the same calls were 2–5× slower and highly variable
-(SMT siblings add nothing to memory-bound loops, and using every logical processor oversubscribes
-the box) — use physical cores.
+self-scheduling), so a preempted thread only delays its current batch. **Thread count matters:** on CPUs with
+SMT, use physical cores (`ProcessorCount / 2`) — on a 6-core/12-thread i7-8700K, using every logical processor
+made the same calls 2–5× slower (see the [2026-08-17 snapshot](https://github.com/Juiix/EntitiesDb/blob/main/src/EntitiesDb.Benchmark/results/2026-08-17-v3.6.1/README.md)).
+Apple Silicon has no SMT, so every logical processor is a core: at 1M entities 17–18 threads beat 9, while at 100k
+(working set in cache) 9 threads were fastest.
 
 **Create 100 000 entities with one component** — `CreateEntityWithOneComponent` (mean; managed allocations only ‡):
 
 | Method | Mean | Allocated (managed) ‡ |
 |--------|-----:|----------:|
-| `Structs` — `List<struct>.Add` | 271.3 μs | 781 KB |
-| `Classes` — `List<class>.Add` | 967.7 μs | 3,125 KB |
-| `EntitiesDb` — `Reserve` + `Create` | 3,067.2 μs | 84 KB |
-| `EntitiesDb_CommandBuffer` — queue + `Commit` | 16,142.5 μs | 14,351 KB |
+| `Structs` — `List<struct>.Add` | 63.8 μs | 781 KB |
+| `Classes` — `List<class>.Add` | 350.1 μs | 3,125 KB |
+| `EntitiesDb` — `Reserve` + `Create` | 304.7 μs | 83 KB |
+| `EntitiesDb_CommandBuffer` — queue + `Commit` | 1,266.0 μs | 89 KB |
 
 Notes:
 
-* `EntitiesDb_ForEach` is the like-for-like row (a scalar per-entity loop, same as the baselines). `*_Simd` rows are hand-vectorized; a SIMD baseline over SoA arrays is on the [follow-up list](https://github.com/Juiix/EntitiesDb/blob/main/src/EntitiesDb.Benchmark/README.md#follow-ups).
-* Medians are shown throughout; the machine was not isolated.
-* ‡ BenchmarkDotNet's `Allocated` column counts managed heap only. EntitiesDb stores entities and unmanaged components in native chunk memory, which is **not** included — the 84 KB is entity-map growth, not total memory.
+* `EntitiesDb_ForEach` is the like-for-like row (a scalar per-entity loop, same as the baselines). `*_Simd` rows are hand-vectorized; a SIMD baseline over SoA arrays is on the [follow-up list](https://github.com/Juiix/EntitiesDb/blob/main/src/EntitiesDb.Benchmark/README.md#follow-ups). On ARM64 (128-bit NEON) the JIT splits each `Vector256` operation in two.
+* Medians are shown for the system and parallel tables; the machine was not isolated (laptop on battery), though std-dev stayed under 2 % on nearly every row.
+* ‡ BenchmarkDotNet's `Allocated` column counts managed heap only. EntitiesDb stores entities, unmanaged components and (since 3.10) the entity map in native memory, which is **not** included.
 * Entity creation is a structural change and is not EntitiesDb's design center; the numbers are here for completeness. The command-buffer path trades throughput for thread-safety and deferral.
-* All timings are one machine on one day. Reproduce with `dotnet run -c Release --project src/EntitiesDb.Benchmark`.
+* All timings are one machine on one day, and are not comparable with earlier snapshots taken on x64. Reproduce with `dotnet run -c Release --project src/EntitiesDb.Benchmark`.
 <!-- BENCHMARKS:END -->
 
 ---
