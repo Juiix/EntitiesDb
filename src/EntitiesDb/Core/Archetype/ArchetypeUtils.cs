@@ -56,12 +56,19 @@ internal unsafe static class ArchetypeUtils
 		var idToOffsets = new int[ComponentRegistry.MaxComponents];
 		Array.Fill(idToOffsets, -1);
 
-		// assign unmanaged offsets
-		var unmanagedEntitySize = sizeof(Entity);
+		// assign unmanaged offsets, each column starting on a boundary (the entity column is at 0)
+		var end = sizeof(Entity) * chunkCapacity;
 		foreach (ref readonly var componentType in componentTypes.Slice(0, unmanagedCount))
 		{
-			idToOffsets[componentType.Id] = componentType.IsTag ? 0 : unmanagedEntitySize * chunkCapacity;
-			unmanagedEntitySize += componentType.Stride;
+			if (componentType.IsTag)
+			{
+				idToOffsets[componentType.Id] = 0;
+				continue;
+			}
+
+			var offset = Align(end);
+			idToOffsets[componentType.Id] = offset;
+			end = offset + componentType.Stride * chunkCapacity;
 		}
 
 		// assign managed offsets
@@ -160,20 +167,33 @@ internal unsafe static class ArchetypeUtils
 	}
 
 	/// <summary>
-	/// Calculates the unmanaged byte size of a span of component types
+	/// Calculates the bytes of a chunk's unmanaged memory: the entity column and each component column,
+	/// with the padding <see cref="BuildIdOffsetLookup"/> puts between them
 	/// </summary>
-	/// <param name="unmanagedComponentTypes"></param>
+	/// <param name="unmanagedComponentTypes">Unmanaged component types, in column order</param>
+	/// <param name="chunkCapacity">Entities per chunk</param>
 	/// <returns></returns>
-	public static int CalculateUnmanagedSize(ReadOnlySpan<ComponentType> unmanagedComponentTypes)
+	public static int CalculateUnmanagedChunkSize(ReadOnlySpan<ComponentType> unmanagedComponentTypes, int chunkCapacity)
 	{
-		// construct unmanaged offsets & calculate chunk capacity
-		var entitySize = sizeof(Entity);
+		var end = sizeof(Entity) * chunkCapacity;
 		foreach (ref readonly var componentType in unmanagedComponentTypes)
 		{
-			entitySize += componentType.ByteSize;
+			if (!componentType.IsTag)
+				end = Align(end) + componentType.Stride * chunkCapacity;
 		}
-		return entitySize;
+		return end;
 	}
+
+	/// <summary>
+	/// Rounds a size or offset up to <see cref="Alignment"/>
+	/// </summary>
+	public static int Align(int value) => (value + (Alignment - 1)) & ~(Alignment - 1);
+
+	/// <summary>
+	/// The boundary every column, and every buffer within a column, starts on: enough for any primitive.
+	/// 32-bit ARM faults on a misaligned 8-byte load, which x64 and arm64 tolerate.
+	/// </summary>
+	public const int Alignment = 8;
 
 	/// <summary>
 	/// Compiles a array of <see cref="ArrayFactory"/> for each managed component type

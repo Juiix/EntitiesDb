@@ -89,6 +89,6 @@ public static class ComponentMeta<T>
 		if (!isUnmanaged || internalCapacity <= 0)
 			return byteSize;
 
-		return BufferHeader.DataOffset + Math.Max(internalCapacity * byteSize, IntPtr.Size);
+		return ArchetypeUtils.Align(BufferHeader.DataOffset + Math.Max(internalCapacity * byteSize, IntPtr.Size));
 	}
 }

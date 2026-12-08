@@ -94,7 +94,7 @@ public unsafe sealed partial class Archetype
 		_arrayFactories = arrayFactories;
 		_unmangedComponentCount = unmanagedComponentCount;
 		EntitiesPerChunk = ArchetypeUtils.CalculateChunkCapacity(componentTypes, chunkByteSize);
-		_unmanagedChunkByteSize = ArchetypeUtils.CalculateUnmanagedSize(componentTypes.AsSpan(0, unmanagedComponentCount)) * EntitiesPerChunk;
+		_unmanagedChunkByteSize = ArchetypeUtils.CalculateUnmanagedChunkSize(componentTypes.AsSpan(0, unmanagedComponentCount), EntitiesPerChunk);
 		_globalChangeVersions = globalChangeVersions;
 
 		_chunks = new Chunk[InitialChunkCapacity];

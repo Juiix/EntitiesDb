@@ -68,6 +68,6 @@ public readonly struct ComponentType(byte id, short internalCapacity, short byte
 		if (internalCapacity <= 0)
 			return byteSize;
 
-		return BufferHeader.DataOffset + Math.Max(internalCapacity * byteSize, Marshal.SizeOf<nint>());
+		return ArchetypeUtils.Align(BufferHeader.DataOffset + Math.Max(internalCapacity * byteSize, Marshal.SizeOf<nint>()));
 	}
 }
